@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#07090e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Offline Motion &amp; Speed HUD</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --card: rgba(18, 22, 32, 0.88);
+      --surface: rgba(255, 255, 255, 0.045);
+      --border: rgba(255, 255, 255, 0.1);
+      --mint: #00f5a0;
+      --cyan: #00d9f5;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 16% 10%, rgba(0, 245, 160, 0.13), transparent 36%),
+        radial-gradient(circle at 86% 12%, rgba(0, 217, 245, 0.11), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 12px 24px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 4px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--mint), var(--cyan));
+      color: #061014;
+      font-weight: 900;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .accent { color: var(--mint); }
+
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .dot.live { background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+    .dot.warn { background: var(--amber); }
+    .dot.demo { background: var(--cyan); }
+    .dot.err { background: var(--rose); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .mode-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .mode-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: #cbd5e1;
+      border-radius: 12px;
+      padding: 9px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .mode-btn.active {
+      border-color: rgba(0, 245, 160, 0.6);
+      background: rgba(0, 245, 160, 0.13);
+      color: var(--mint);
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .hud-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .label-up {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .speed-num {
+      font-size: 68px;
+      font-weight: 900;
+      line-height: 1;
+      margin: 6px 0;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+      color: #fff;
+      text-shadow: 0 0 28px rgba(0, 245, 160, 0.25);
+    }
+
+    .unit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .chip-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .sub-readout {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      margin-top: 14px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--mint), var(--cyan), var(--amber), var(--rose));
+      transition: width 0.08s linear;
+    }
+
+    .radar-head {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    #gCanvas {
+      width: 100%;
+      max-width: 210px;
+      aspect-ratio: 1 / 1;
+      display: block;
+    }
+
+    .radar-foot {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .metrics {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 11px;
+    }
+
+    .tile-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .tile-val {
+      font-size: 20px;
+      font-weight: 800;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tile-sub {
+      font-size: 10px;
+      color: #64748b;
+    }
+
+    .wave-box {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 10px;
+    }
+
+    .wave-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    #waveCanvas {
+      width: 100%;
+      height: 58px;
+      display: block;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .actions {
+        grid-template-columns: 1fr 1fr;
+      }
+      #startBtn { grid-column: span 2; }
+    }
+
+    .btn-primary {
+      border: none;
+      border-radius: 14px;
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      background: linear-gradient(135deg, var(--mint), var(--cyan));
+      color: #061014;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 245, 160, 0.25);
+    }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .btn-ghost {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-ghost.active {
+      border-color: rgba(0, 217, 245, 0.6);
+      background: rgba(0, 217, 245, 0.14);
+      color: var(--cyan);
+    }
+
+    .info-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 2px;
+      line-height: 1.4;
+    }
+
+    .diag {
+      font-size: 11px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 11px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 11px;
+      color: #64748b;
+      padding: 0 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <header class="header">
+      <div class="brand">
+        <div class="logo">G2</div>
+        <div>
+          <h1>Motion <span class="accent">&amp; Speed HUD</span></h1>
+          <p class="subtitle">100% Offline &bull; Accelerometer + Gyro + GPS</p>
+        </div>
+      </div>
+      <div class="badge">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusLabel">Standby</span>
+      </div>
+    </header>
+
+    <main class="card">
+
+      <!-- Mode Selector -->
+      <div class="mode-row">
+        <button type="button" class="mode-btn active" data-mode="motion">Hand / Motion</button>
+        <button type="button" class="mode-btn" data-mode="auto">Auto Fusion</button>
+        <button type="button" class="mode-btn" data-mode="gps">GPS Only</button>
+      </div>
+
+      <!-- Main HUD -->
+      <div class="hud-grid">
+        <section class="panel">
+          <span id="speedTitle" class="label-up">Estimated Hand Speed</span>
+          <div id="speedValue" class="speed-num">0.0</div>
+          <div class="unit-row">
+            <button id="unitBtn" type="button" class="chip-btn">km/h</button>
+            <span id="msSub" class="sub-readout">0.00 m/s</span>
+          </div>
+          <div class="bar-bg">
+            <div id="speedBar" class="bar-fill"></div>
+          </div>
+        </section>
+
+        <section class="panel" style="padding: 12px;">
+          <div class="radar-head">
+            <span class="label-up">G-Force Bubble</span>
+            <span id="gTotalValue" style="font-size:12px;font-weight:800;color:var(--mint);font-variant-numeric:tabular-nums;">0.00 G</span>
+          </div>
+          <canvas id="gCanvas" width="220" height="220"></canvas>
+          <div class="radar-foot">
+            <span id="gLatLabel">X: 0.00G</span>
+            <span id="gLonLabel">Y: 0.00G</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- 4 Metrics -->
+      <div class="metrics">
+        <div class="tile">
+          <div class="tile-title">Peak Speed</div>
+          <div id="maxSpeedVal" class="tile-val">0.0</div>
+          <div id="maxSpeedUnit" class="tile-sub">km/h</div>
+        </div>
+        <div class="tile">
+          <div class="tile-title">Peak G</div>
+          <div id="peakGVal" class="tile-val" style="color:var(--cyan);">0.00</div>
+          <div class="tile-sub">linear G</div>
+        </div>
+        <div class="tile">
+          <div class="tile-title">Spin Rate</div>
+          <div id="spinVal" class="tile-val" style="color:var(--amber);">0</div>
+          <div class="tile-sub">deg/s (gyro)</div>
+        </div>
+        <div class="tile">
+          <div class="tile-title">GPS Speed</div>
+          <div id="gpsVal" class="tile-val" style="color:#cbd5e1;">0</div>
+          <div id="gpsSub" class="tile-sub">km/h</div>
+        </div>
+      </div>
+
+      <!-- Live G Waveform -->
+      <div class="wave-box">
+        <div class="wave-head">
+          <span>Live Acceleration Pulse</span>
+          <span id="hzReadout">0 Hz</span>
+        </div>
+        <canvas id="waveCanvas" width="620" height="58"></canvas>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="actions">
+        <button id="startBtn" type="button" class="btn-primary">START SENSORS</button>
+        <button id="demoBtn" type="button" class="btn-ghost">Demo</button>
+        <button id="resetBtn" type="button" class="btn-ghost">Reset</button>
+      </div>
+
+      <!-- Diagnostics & Calibrate -->
+      <div class="diag">
+        <span>Samples: <strong id="sampleCount">0</strong></span>
+        <span>Accel: <strong id="accelStatus">Idle</strong></span>
+        <span>Gyro: <strong id="gyroStatus">Idle</strong></span>
+        <span>GPS: <strong id="gpsStatus">Idle</strong></span>
+      </div>
+
+      <div class="info-bar">
+        <span id="hintText">In <strong>Hand / Motion</strong> mode, swing or spin your phone to see live speed, G-force, and gyro spin immediately — works offline indoors.</span>
+        <button id="calBtn" type="button" class="chip-btn" style="flex-shrink:0;">Zero</button>
+      </div>
+    </main>
+
+    <footer>
+      Zero external libraries or internet required — save this single HTML file on your phone for full offline use. Note: motion-based speed estimates use physics integration and can drift slightly compared to outdoor GPS.
+    </footer>
+  </div>
+
+  <script>
+    const speedTitle = document.getElementById('speedTitle');
+    const speedValue = document.getElementById('speedValue');
+    const unitBtn = document.getElementById('unitBtn');
+    const msSub = document.getElementById('msSub');
+    const speedBar = document.getElementById('speedBar');
+    const gCanvas = document.getElementById('gCanvas');
+    const gCtx = gCanvas.getContext('2d');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    const gTotalValue = document.getElementById('gTotalValue');
+    const gLatLabel = document.getElementById('gLatLabel');
+    const gLonLabel = document.getElementById('gLonLabel');
+    const maxSpeedVal = document.getElementById('maxSpeedVal');
+    const maxSpeedUnit = document.getElementById('maxSpeedUnit');
+    const peakGVal = document.getElementById('peakGVal');
+    const spinVal = document.getElementById('spinVal');
+    const gpsVal = document.getElementById('gpsVal');
+    const gpsSub = document.getElementById('gpsSub');
+    const hzReadout = document.getElementById('hzReadout');
+    const sampleCountEl = document.getElementById('sampleCount');
+    const accelStatusEl = document.getElementById('accelStatus');
+    const gyroStatusEl = document.getElementById('gyroStatus');
+    const gpsStatusEl = document.getElementById('gpsStatus');
+    const startBtn = document.getElementById('startBtn');
+    const demoBtn = document.getElementById('demoBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const calBtn = document.getElementById('calBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusLabel = document.getElementById('statusLabel');
+    const hintText = document.getElementById('hintText');
+    const modeBtns = document.querySelectorAll('.mode-btn');
+
+    let mode = 'motion'; // 'motion' | 'auto' | 'gps'
+    let unit = 'kmh';    // 'kmh' | 'mph'
+    let runningLive = false;
+    let runningDemo = false;
+    let watchId = null;
+    let demoTimer = null;
+    let demoTick = 0;
+
+    // Gravity low-pass filter state (for phones where event.acceleration is null)
+    let gravX = 0, gravY = 0, gravZ = 0;
+    let gravInit = false;
+
+    // Calibration offsets
+    let offX = 0, offY = 0, offZ = 0;
+    let lastLinX = 0, lastLinY = 0, lastLinZ = 0;
+
+    // Velocity estimation (m/s) with gentle leak so it returns to 0 when stopped
+    let velX = 0, velY = 0, velZ = 0;
+    let lastMotionTs = null;
+    let motionSpeedMs = 0;
+    let gpsSpeedMs = 0;
+    let displaySpeedMs = 0;
+    let maxSpeedMs = 0;
+
+    let gX = 0, gY = 0, gMag = 0;
+    let peakG = 0;
+    let spinDegPerSec = 0;
+    let trail = [];
+    let wave = new Array(80).fill(0);
+
+    let samples = 0;
+    let hzWindowStart = performance.now();
+    let hzSamples = 0;
+    let sensorTimeout = null;
+
+    function setBadge(text, cls) {
+      statusLabel.textContent = text;
+      statusDot.className = 'dot ' + (cls || '');
+    }
+
+    function updateModeUI() {
+      modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+      if (mode === 'motion') {
+        speedTitle.textContent = 'Estimated Hand Speed';
+      } else if (mode === 'gps') {
+        speedTitle.textContent = 'GPS Ground Speed';
+      } else {
+        speedTitle.textContent = 'Auto Fused Speed';
+      }
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      if (mode === 'motion') {
+        displaySpeedMs = motionSpeedMs;
+      } else if (mode === 'gps') {
+        displaySpeedMs = gpsSpeedMs;
+      } else {
+        // Use GPS when moving steadily (> 2 m/s), otherwise instant hand/motion estimate
+        displaySpeedMs = gpsSpeedMs > 2.0 ? gpsSpeedMs : Math.max(motionSpeedMs, gpsSpeedMs);
+      }
+
+      if (displaySpeedMs > maxSpeedMs) maxSpeedMs = displaySpeedMs;
+
+      const mult = unit === 'kmh' ? 3.6 : 2.23694;
+      const curDisp = displaySpeedMs * mult;
+      const maxDisp = maxSpeedMs * mult;
+      const gpsDisp = gpsSpeedMs * mult;
+
+      speedValue.textContent = curDisp >= 100 ? Math.round(curDisp) : curDisp.toFixed(1);
+      maxSpeedVal.textContent = maxDisp >= 100 ? Math.round(maxDisp) : maxDisp.toFixed(1);
+      maxSpeedUnit.textContent = unit === 'kmh' ? 'km/h' : 'mph';
+      unitBtn.textContent = unit === 'kmh' ? 'km/h' : 'mph';
+      msSub.textContent = displaySpeedMs.toFixed(2) + ' m/s';
+
+      gpsVal.textContent = Math.round(gpsDisp);
+      gpsSub.textContent = unit === 'kmh' ? 'km/h' : 'mph';
+
+      const barCap = mode === 'motion' ? 12 : 35; // m/s cap for visual gauge
+      speedBar.style.width = Math.min(100, (displaySpeedMs / barCap) * 100) + '%';
+
+      gTotalValue.textContent = gMag.toFixed(2) + ' G';
+      peakGVal.textContent = peakG.toFixed(2);
+      spinVal.textContent = Math.round(spinDegPerSec);
+      gLatLabel.textContent = 'X: ' + gX.toFixed(2) + 'G';
+      gLonLabel.textContent = 'Y: ' + gY.toFixed(2) + 'G';
+      sampleCountEl.textContent = samples;
+    }
+
+    function drawRadar() {
+      const w = gCanvas.width;
+      const h = gCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxR = w * 0.44;
+      const maxG = 3.0; // Higher scale so fast hand swings stay visible on radar
+
+      gCtx.clearRect(0, 0, w, h);
+
+      [0.33, 0.66, 1].forEach((f, i) => {
+        gCtx.beginPath();
+        gCtx.arc(cx, cy, maxR * f, 0, Math.PI * 2);
+        gCtx.strokeStyle = i === 2 ? 'rgba(0, 245, 160, 0.35)' : 'rgba(255, 255, 255, 0.1)';
+        gCtx.lineWidth = i === 2 ? 1.5 : 1;
+        gCtx.stroke();
+      });
+
+      gCtx.beginPath();
+      gCtx.moveTo(cx - maxR, cy); gCtx.lineTo(cx + maxR, cy);
+      gCtx.moveTo(cx, cy - maxR); gCtx.lineTo(cx, cy + maxR);
+      gCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      gCtx.lineWidth = 1;
+      gCtx.stroke();
+
+      gCtx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+      gCtx.font = '600 9px -apple-system, sans-serif';
+      gCtx.fillText('1G', cx + 4, cy - maxR * 0.33 + 10);
+      gCtx.fillText('2G', cx + 4, cy - maxR * 0.66 + 10);
+      gCtx.fillText('3G', cx + 4, cy - maxR + 10);
+
+      trail.forEach((pt, idx) => {
+        const a = ((idx + 1) / trail.length) * 0.45;
+        const px = cx + Math.max(-1, Math.min(1, pt.x / maxG)) * maxR;
+        const py = cy + Math.max(-1, Math.min(1, pt.y / maxG)) * maxR;
+        gCtx.beginPath();
+        gCtx.arc(px, py, 3, 0, Math.PI * 2);
+        gCtx.fillStyle = `rgba(0, 217, 245, ${a})`;
+        gCtx.fill();
+      });
+
+      const px = cx + Math.max(-1, Math.min(1, gX / maxG)) * maxR;
+      const py = cy + Math.max(-1, Math.min(1, gY / maxG)) * maxR;
+
+      gCtx.beginPath();
+      gCtx.moveTo(cx, cy);
+      gCtx.lineTo(px, py);
+      gCtx.strokeStyle = 'rgba(0, 245, 160, 0.6)';
+      gCtx.lineWidth = 2;
+      gCtx.stroke();
+
+      gCtx.beginPath();
+      gCtx.arc(px, py, 10, 0, Math.PI * 2);
+      gCtx.fillStyle = 'rgba(0, 245, 160, 0.24)';
+      gCtx.fill();
+
+      gCtx.beginPath();
+      gCtx.arc(px, py, 5.5, 0, Math.PI * 2);
+      gCtx.fillStyle = '#00f5a0';
+      gCtx.fill();
+    }
+
+    function drawWave() {
+      const w = waveCanvas.width;
+      const h = waveCanvas.height;
+      waveCtx.clearRect(0, 0, w, h);
+
+      waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+      waveCtx.lineWidth = 1;
+      waveCtx.beginPath();
+      waveCtx.moveTo(0, h - 4);
+      waveCtx.lineTo(w, h - 4);
+      waveCtx.stroke();
+
+      const grad = waveCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(0, 245, 160, 0.45)');
+      grad.addColorStop(1, 'rgba(0, 245, 160, 0.0)');
+
+      waveCtx.beginPath();
+      wave.forEach((v, i) => {
+        const x = (i / (wave.length - 1)) * w;
+        const y = h - 4 - Math.min(1, v / 3.0) * (h - 10);
+        if (i === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
+      });
+      waveCtx.strokeStyle = '#00f5a0';
+      waveCtx.lineWidth = 2;
+      waveCtx.stroke();
+
+      waveCtx.lineTo(w, h - 4);
+      waveCtx.lineTo(0, h - 4);
+      waveCtx.closePath();
+      waveCtx.fillStyle = grad;
+      waveCtx.fill();
+    }
+
+    function ingestSample(ax, ay, az, dt, gyroDeg) {
+      samples++;
+      hzSamples++;
+      const now = performance.now();
+      if (now - hzWindowStart >= 1000) {
+        hzReadout.textContent = hzSamples + ' Hz';
+        hzSamples = 0;
+        hzWindowStart = now;
+      }
+
+      lastLinX = ax; lastLinY = ay; lastLinZ = az;
+      const lx = ax - offX;
+      const ly = ay - offY;
+      const lz = az - offZ;
+
+      const linMagMs2 = Math.hypot(lx, ly, lz);
+      const deadzone = 0.35; // m/s^2 noise gate so sitting flat shows 0
+
+      if (dt > 0 && dt < 0.25) {
+        if (linMagMs2 > deadzone) {
+          velX += lx * dt;
+          velY += ly * dt;
+          velZ += lz * dt;
+        }
+        // Damping prevents drift while keeping real swings smooth and responsive
+        const damp = Math.pow(0.28, dt);
+        velX *= damp;
+        velY *= damp;
+        velZ *= damp;
+
+        const integratedSpeed = Math.hypot(velX, velY, velZ);
+        // Combine with centripetal impulse estimate when swinging in circles
+        const spinRad = (gyroDeg * Math.PI) / 180;
+        const armRadius = 0.28; // approx wrist-to-phone swing radius in meters
+        const tangentialSpeed = spinRad * armRadius;
+
+        const blended = Math.max(integratedSpeed, tangentialSpeed);
+        motionSpeedMs = motionSpeedMs * 0.55 + blended * 0.45;
+        if (motionSpeedMs < 0.08 && linMagMs2 <= deadzone && gyroDeg < 8) {
+          motionSpeedMs = 0;
+        }
+      }
+
+      gX = lx / 9.81;
+      gY = ly / 9.81;
+      gMag = linMagMs2 / 9.81;
+      if (gMag > peakG) peakG = gMag;
+      spinDegPerSec = spinDegPerSec * 0.65 + gyroDeg * 0.35;
+
+      trail.push({ x: gX, y: gY });
+      if (trail.length > 20) trail.shift();
+
+      wave.push(gMag);
+      if (wave.length > 80) wave.shift();
+
+      updateReadouts();
+      drawRadar();
+      drawWave();
+    }
+
+    function onDeviceMotion(e) {
+      if (!runningLive) return;
+      if (sensorTimeout) { clearTimeout(sensorTimeout); sensorTimeout = null; }
+
+      const now = performance.now();
+      const dt = lastMotionTs !== null ? Math.min(0.1, (now - lastMotionTs) / 1000) : 0.016;
+      lastMotionTs = now;
+
+      let ax = 0, ay = 0, az = 0;
+      const lin = e.acceleration;
+      const inc = e.accelerationIncludingGravity;
+
+      if (lin && (lin.x !== null || lin.y !== null || lin.z !== null)) {
+        ax = lin.x || 0;
+        ay = lin.y || 0;
+        az = lin.z || 0;
+        accelStatusEl.textContent = 'Linear OK';
+      } else if (inc && (inc.x !== null || inc.y !== null || inc.z !== null)) {
+        const ix = inc.x || 0;
+        const iy = inc.y || 0;
+        const iz = inc.z || 0;
+        if (!gravInit) {
+          gravX = ix; gravY = iy; gravZ = iz;
+          gravInit = true;
+        } else {
+          // High-pass filter strips steady gravity
+          gravX = 0.85 * gravX + 0.15 * ix;
+          gravY = 0.85 * gravY + 0.15 * iy;
+          gravZ = 0.85 * gravZ + 0.15 * iz;
+        }
+        ax = ix - gravX;
+        ay = iy - gravY;
+        az = iz - gravZ;
+        accelStatusEl.textContent = 'Filtered OK';
+      } else {
+        accelStatusEl.textContent = 'No Data';
+      }
+
+      let gyroDeg = 0;
+      const r = e.rotationRate;
+      if (r && (r.alpha !== null || r.beta !== null || r.gamma !== null)) {
+        gyroDeg = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0);
+        gyroStatusEl.textContent = 'OK';
+      } else {
+        gyroStatusEl.textContent = 'N/A';
+      }
+
+      setBadge('Live Motion', 'live');
+      ingestSample(ax, ay, az, dt, gyroDeg);
+    }
+
+    function stopAll() {
+      runningLive = false;
+      runningDemo = false;
+      lastMotionTs = null;
+      if (sensorTimeout) { clearTimeout(sensorTimeout); sensorTimeout = null; }
+      window.removeEventListener('devicemotion', onDeviceMotion);
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+      startBtn.textContent = 'START SENSORS';
+      demoBtn.classList.remove('active');
+      demoBtn.textContent = 'Demo';
+      hzReadout.textContent = '0 Hz';
+      setBadge('Standby', '');
+    }
+
+    async function startLive() {
+      if (runningLive) {
+        stopAll();
+        accelStatusEl.textContent = 'Paused';
+        gyroStatusEl.textContent = 'Paused';
+        gpsStatusEl.textContent = 'Paused';
+        return;
+      }
+      stopAll();
+      runningLive = true;
+      gravInit = false;
+      startBtn.textContent = 'STOP SENSORS';
+      setBadge('Starting...', 'warn');
+      accelStatusEl.textContent = 'Waiting';
+      gyroStatusEl.textContent = 'Waiting';
+
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceMotionEvent.requestPermission();
+          if (perm !== 'granted') {
+            accelStatusEl.textContent = 'Denied';
+          }
+        } catch (_) {
+          accelStatusEl.textContent = 'Blocked';
+        }
+      }
+
+      window.addEventListener('devicemotion', onDeviceMotion);
+
+      // Warn clearly if the current browser/preview blocks motion sensors
+      sensorTimeout = setTimeout(() => {
+        if (runningLive && samples === 0) {
+          accelStatusEl.textContent = 'Blocked';
+          setBadge('No Sensor', 'warn');
+          hintText.innerHTML = 'This browser view is blocking phone motion sensors. Download/open this HTML file directly in <strong>Chrome on Android</strong> (or tap <strong>Demo</strong> to test here).';
+        }
+      }, 1800);
+
+      if (navigator.geolocation) {
+        gpsStatusEl.textContent = 'Locking';
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            gpsSpeedMs = (pos.coords.speed !== null && pos.coords.speed >= 0) ? pos.coords.speed : 0;
+            gpsStatusEl.textContent = pos.coords.accuracy ? `±${Math.round(pos.coords.accuracy)}m` : 'OK';
+            updateReadouts();
+          },
+          () => {
+            gpsStatusEl.textContent = 'Off/Indoor';
+          },
+          { enableHighAccuracy: true, maximumAge: 500, timeout: 10000 }
+        );
+      } else {
+        gpsStatusEl.textContent = 'N/A';
+      }
+    }
+
+    function toggleDemo() {
+      if (runningDemo) {
+        stopAll();
+        return;
+      }
+      stopAll();
+      runningDemo = true;
+      demoBtn.classList.add('active');
+      demoBtn.textContent = 'Stop';
+      setBadge('Demo Active', 'demo');
+      accelStatusEl.textContent = 'Sim';
+      gyroStatusEl.textContent = 'Sim';
+      gpsStatusEl.textContent = 'Sim';
+      demoTick = 0;
+
+      demoTimer = setInterval(() => {
+        demoTick += 0.08;
+        const ax = Math.sin(demoTick * 2.2) * 14.5;
+        const ay = Math.cos(demoTick * 2.2) * 11.2;
+        const az = Math.sin(demoTick * 1.1) * 4.5;
+        const gyro = 180 + Math.sin(demoTick * 1.4) * 140;
+        gpsSpeedMs = Math.max(0, 6 + Math.sin(demoTick * 0.4) * 8);
+        ingestSample(ax, ay, az, 0.05, gyro);
+      }, 50);
+    }
+
+    function resetAll() {
+      velX = velY = velZ = 0;
+      motionSpeedMs = 0;
+      gpsSpeedMs = 0;
+      displaySpeedMs = 0;
+      maxSpeedMs = 0;
+      gX = 0; gY = 0; gMag = 0;
+      peakG = 0;
+      spinDegPerSec = 0;
+      samples = 0;
+      trail = [];
+      wave = new Array(80).fill(0);
+      updateReadouts();
+      drawRadar();
+      drawWave();
+    }
+
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        updateModeUI();
+      });
+    });
+
+    unitBtn.addEventListener('click', () => {
+      unit = unit === 'kmh' ? 'mph' : 'kmh';
+      updateReadouts();
+    });
+
+    calBtn.addEventListener('click', () => {
+      offX = lastLinX;
+      offY = lastLinY;
+      offZ = lastLinZ;
+      velX = velY = velZ = 0;
+      motionSpeedMs = 0;
+      trail = [];
+      updateReadouts();
+      drawRadar();
+    });
+
+    startBtn.addEventListener('click', startLive);
+    demoBtn.addEventListener('click', toggleDemo);
+    resetBtn.addEventListener('click', resetAll);
+
+    updateModeUI();
+    drawRadar();
+    drawWave();
+  </script>
+</body>
+</html>
