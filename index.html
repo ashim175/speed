@@ -390,6 +390,42 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .coach {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px;
+      border: 1px solid rgba(0, 245, 160, 0.2);
+      border-radius: 16px;
+      background: linear-gradient(120deg, rgba(0, 245, 160, 0.08), rgba(0, 217, 245, 0.045));
+    }
+
+    .coach-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: rgba(0, 245, 160, 0.14);
+      color: var(--mint);
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .coach-copy { min-width: 0; }
+    .coach-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--mint);
+    }
+    .coach-text {
+      margin: 3px 0 0;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+
     footer {
       text-align: center;
       font-size: 11px;
@@ -499,6 +535,14 @@
         <span>GPS: <strong id="gpsStatus">Idle</strong></span>
       </div>
 
+      <section class="coach" aria-live="polite">
+        <div class="coach-icon" aria-hidden="true">✦</div>
+        <div class="coach-copy">
+          <div id="coachTitle" class="coach-title">Offline Motion Coach</div>
+          <p id="coachText" class="coach-text">Start sensors or Demo to get a live, on-device reading of your motion. No model download or internet needed.</p>
+        </div>
+      </section>
+
       <div class="info-bar">
         <span id="hintText">In <strong>Hand / Motion</strong> mode, swing or spin your phone to see live speed, G-force, and gyro spin immediately — works offline indoors.</span>
         <button id="calBtn" type="button" class="chip-btn" style="flex-shrink:0;">Zero</button>
@@ -541,6 +585,8 @@
     const statusDot = document.getElementById('statusDot');
     const statusLabel = document.getElementById('statusLabel');
     const hintText = document.getElementById('hintText');
+    const coachTitle = document.getElementById('coachTitle');
+    const coachText = document.getElementById('coachText');
     const modeBtns = document.querySelectorAll('.mode-btn');
 
     let mode = 'motion'; // 'motion' | 'auto' | 'gps'
@@ -577,10 +623,46 @@
     let hzWindowStart = performance.now();
     let hzSamples = 0;
     let sensorTimeout = null;
+    const motionWindow = [];
 
     function setBadge(text, cls) {
       statusLabel.textContent = text;
       statusDot.className = 'dot ' + (cls || '');
+    }
+
+    function updateMotionCoach(accelMs2, gyroDeg) {
+      const now = performance.now();
+      if (Number.isFinite(accelMs2) && Number.isFinite(gyroDeg)) {
+        motionWindow.push({ accelMs2, gyroDeg, time: now });
+      }
+      while (motionWindow.length && now - motionWindow[0].time > 4000) {
+        motionWindow.shift();
+      }
+
+      if (motionWindow.length < 12) {
+        coachTitle.textContent = 'Offline Motion Coach · learning';
+        coachText.textContent = 'Keep the phone moving for a moment so the local sensor analysis can recognize a pattern.';
+        return;
+      }
+
+      const avgAccel = motionWindow.reduce((sum, sample) => sum + sample.accelMs2, 0) / motionWindow.length;
+      const avgGyro = motionWindow.reduce((sum, sample) => sum + sample.gyroDeg, 0) / motionWindow.length;
+      if (gpsSpeedMs > 2.5) {
+        coachTitle.textContent = 'Travel detected';
+        coachText.textContent = 'GPS reports ground movement. Auto Fusion uses GPS for travel and motion sensors when GPS is slow or unavailable.';
+      } else if (avgGyro > 120) {
+        coachTitle.textContent = 'Fast rotation';
+        coachText.textContent = 'The phone is rotating quickly. Keep it secure, and use the spin and G-force readouts to compare movements.';
+      } else if (avgAccel > 12) {
+        coachTitle.textContent = 'High-intensity motion';
+        coachText.textContent = 'Strong acceleration is being detected. Motion-based speed is an estimate and can drift; use GPS Only for ground speed.';
+      } else if (avgAccel < 0.5 && avgGyro < 15 && gpsSpeedMs < 0.7) {
+        coachTitle.textContent = 'Phone is steady';
+        coachText.textContent = 'Very little motion is detected. Tap Zero while the phone is still to calibrate the motion estimate.';
+      } else {
+        coachTitle.textContent = 'Active motion';
+        coachText.textContent = 'Movement is detected by the phone sensors. For real-world travel speed, compare the estimate with GPS when outdoors.';
+      }
     }
 
     function updateModeUI() {
@@ -745,6 +827,7 @@
 
       const linMagMs2 = Math.hypot(lx, ly, lz);
       const deadzone = 0.35; // m/s^2 noise gate so sitting flat shows 0
+      updateMotionCoach(linMagMs2, gyroDeg);
 
       if (dt > 0 && dt < 0.25) {
         if (linMagMs2 > deadzone) {
@@ -905,6 +988,7 @@
             gpsSpeedMs = (pos.coords.speed !== null && pos.coords.speed >= 0) ? pos.coords.speed : 0;
             gpsStatusEl.textContent = pos.coords.accuracy ? `±${Math.round(pos.coords.accuracy)}m` : 'OK';
             updateReadouts();
+            updateMotionCoach();
           },
           () => {
             gpsStatusEl.textContent = 'Off/Indoor';
@@ -952,6 +1036,9 @@
       peakG = 0;
       spinDegPerSec = 0;
       samples = 0;
+      motionWindow.length = 0;
+      coachTitle.textContent = 'Offline Motion Coach';
+      coachText.textContent = 'Start sensors or Demo to get a live, on-device reading of your motion. No model download or internet needed.';
       trail = [];
       wave = new Array(80).fill(0);
       updateReadouts();

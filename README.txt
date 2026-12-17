@@ -21,3 +21,10 @@ If "Native Motion Sensors" was enabled, Android sends live Accelerometer (m/s^2)
 and Gyroscope (rad/s) values directly to:
   window.onNativeSensor(ax, ay, az, gx, gy, gz)
 — completely offline with zero browser permission blocks!
+
+Offline Motion Coach:
+The HUD includes a lightweight on-device motion coach. It interprets recent
+accelerometer, gyroscope, and GPS readings to describe movement and calibration
+tips. It uses local rules rather than a downloaded generative-AI model, so it
+adds no model download and works without internet. These motion readings are
+estimates and should not be treated as precise or safety-critical measurements.
